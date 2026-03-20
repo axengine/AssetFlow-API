@@ -1,0 +1,107 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  REQUESTER
+  TECHNICIAN
+  ADMIN
+}
+
+enum WorkOrderStatus {
+  PENDING
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum EquipmentStatus {
+  NORMAL
+  MAINTENANCE
+  REPAIRING
+  RETIRED
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      UserRole @default(REQUESTER)
+  phone     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  createdWorkOrders WorkOrder[] @relation("CreatedWorkOrders")
+  assignedWorkOrders WorkOrder[] @relation("AssignedWorkOrders")
+  operationLogs     OperationLog[]
+
+  @@map("users")
+}
+
+model Equipment {
+  id           String          @id @default(uuid())
+  name         String
+  model        String?
+  serialNumber String?         @unique @map("serial_number")
+  location     String?
+  status       EquipmentStatus @default(NORMAL)
+  description  String?
+  lastMaintainedAt DateTime?   @map("last_maintained_at")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+
+  // Relations
+  workOrders WorkOrder[]
+
+  @@map("equipment")
+}
+
+model WorkOrder {
+  id           String          @id @default(uuid())
+  title        String
+  description  String
+  status       WorkOrderStatus @default(PENDING)
+  priority     Int             @default(1)
+  
+  // Relations
+  equipmentId  String          @map("equipment_id")
+  equipment    Equipment       @relation(fields: [equipmentId], references: [id])
+  
+  creatorId    String          @map("creator_id")
+  creator      User            @relation("CreatedWorkOrders", fields: [creatorId], references: [id])
+  
+  assigneeId   String?         @map("assignee_id")
+  assignee     User?           @relation("AssignedWorkOrders", fields: [assigneeId], references: [id])
+  
+  // Timestamps
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+  completedAt  DateTime?       @map("completed_at")
+
+  @@map("work_orders")
+}
+
+model OperationLog {
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  user        User     @relation(fields: [userId], references: [id])
+  action      String
+  resource    String
+  resourceId  String?  @map("resource_id")
+  details     Json?
+  ipAddress   String?  @map("ip_address")
+  userAgent   String?  @map("user_agent")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([createdAt])
+  @@map("operation_logs")
+}
