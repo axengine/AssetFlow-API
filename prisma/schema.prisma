@@ -1,0 +1,149 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 用户角色枚举
+enum UserRole {
+  REQUESTER // 申请人
+  TECHNICIAN // 技术员
+  ADMIN // 管理员
+}
+
+// 用户状态枚举
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+// 工单状态枚举
+enum WorkOrderStatus {
+  PENDING // 待指派
+  ASSIGNED // 已指派
+  IN_PROGRESS // 维修中
+  COMPLETED // 已完成
+  CANCELLED // 已取消
+}
+
+// 设备状态枚举
+enum EquipmentStatus {
+  NORMAL // 正常
+  MAINTENANCE // 维护中
+  REPAIRING // 维修中
+  RETIRED // 已报废
+}
+
+// 设备类型枚举
+enum EquipmentType {
+  COMPUTER // 电脑
+  PRINTER // 打印机
+  NETWORK // 网络设备
+  SERVER // 服务器
+  PERIPHERAL // 外设
+  OTHER // 其他
+}
+
+// 优先级枚举
+enum Priority {
+  LOW // 低
+  MEDIUM // 中
+  HIGH // 高
+  URGENT // 紧急
+}
+
+// 用户模型
+model User {
+  id        String     @id @default(uuid())
+  email     String     @unique
+  password  String
+  name      String
+  phone     String?
+  role      UserRole   @default(REQUESTER)
+  status    UserStatus @default(ACTIVE)
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  // 关联关系
+  createdWorkOrders  WorkOrder[] @relation("CreatedBy")
+  assignedWorkOrders WorkOrder[] @relation("AssignedTo")
+  operationLogs      OperationLog[]
+
+  @@map("users")
+}
+
+// 设备模型
+model Equipment {
+  id              String          @id @default(uuid())
+  name            String
+  type            EquipmentType
+  model           String?
+  serialNumber    String?         @unique @map("serial_number")
+  location        String?
+  status          EquipmentStatus @default(NORMAL)
+  purchaseDate    DateTime?       @map("purchase_date")
+  warrantyExpiry  DateTime?       @map("warranty_expiry")
+  lastMaintenance DateTime?       @map("last_maintenance")
+  nextMaintenance DateTime?       @map("next_maintenance")
+  description     String?
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  // 关联关系
+  workOrders WorkOrder[]
+
+  @@map("equipment")
+}
+
+// 工单模型
+model WorkOrder {
+  id           String          @id @default(uuid())
+  title        String
+  description  String
+  status       WorkOrderStatus @default(PENDING)
+  priority     Priority        @default(MEDIUM)
+  equipmentId  String          @map("equipment_id")
+  createdById  String          @map("created_by_id")
+  assignedToId String?         @map("assigned_to_id")
+  startedAt    DateTime?       @map("started_at")
+  completedAt  DateTime?       @map("completed_at")
+  solution     String?
+  cost         Decimal?        @db.Decimal(10, 2)
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+
+  // 关联关系
+  equipment  Equipment @relation(fields: [equipmentId], references: [id])
+  createdBy  User      @relation("CreatedBy", fields: [createdById], references: [id])
+  assignedTo User?     @relation("AssignedTo", fields: [assignedToId], references: [id])
+
+  @@index([status])
+  @@index([equipmentId])
+  @@index([createdById])
+  @@index([assignedToId])
+  @@map("work_orders")
+}
+
+// 操作日志模型
+model OperationLog {
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  action      String
+  resource    String
+  resourceId  String?  @map("resource_id")
+  details     Json?
+  ipAddress   String?  @map("ip_address")
+  userAgent   String?  @map("user_agent")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  // 关联关系
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([createdAt])
+  @@map("operation_logs")
+}
